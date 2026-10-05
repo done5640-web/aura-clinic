@@ -1111,6 +1111,7 @@ export default function Leads() {
       />
       <ConfirmDialog
         open={!!bulkConfirmStage}
+        variant="confirm"
         title="Ndrysho statusin"
         description={bulkConfirmStage ? `Jeni të sigurt që doni të ndryshoni statusin e ${selected.size} pacientëve të zgjedhur në "${bulkConfirmStage.stageName}"?` : ""}
         onConfirm={() => { if (bulkConfirmStage) { bulkChangeStage(bulkConfirmStage.stageId); setBulkConfirmStage(null); } }}
@@ -1118,6 +1119,7 @@ export default function Leads() {
       />
       <ConfirmDialog
         open={!!bulkConfirmAssign}
+        variant="confirm"
         title="Cakto operatorin"
         description={bulkConfirmAssign ? `Jeni të sigurt që doni të caktoni ${selected.size} pacientë tek "${bulkConfirmAssign.userName}"?` : ""}
         onConfirm={() => { if (bulkConfirmAssign) { bulkAssign(bulkConfirmAssign.userId); setBulkConfirmAssign(null); } }}
