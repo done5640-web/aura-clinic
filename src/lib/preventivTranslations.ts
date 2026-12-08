@@ -32,6 +32,42 @@ export interface PreventivStrings {
   reserveConfirm: string;
 }
 
+// Fields of the "reserve your treatment / deposit" box that clinics can override per language.
+export type PreventivReserveOverrides = Partial<
+  Pick<
+    PreventivStrings,
+    | "reserveTitle"
+    | "reserveSubtitle"
+    | "depositIntro"
+    | "depositBullets"
+    | "depositAmountLabel"
+    | "paymentMethods"
+    | "limitedTimeLabel"
+    | "limitedTimeText"
+    | "reserveConfirm"
+  >
+>;
+
+export const PREVENTIV_RESERVE_FIELDS = [
+  "reserveTitle",
+  "reserveSubtitle",
+  "depositIntro",
+  "depositBullets",
+  "depositAmountLabel",
+  "paymentMethods",
+  "limitedTimeLabel",
+  "limitedTimeText",
+  "reserveConfirm",
+] as const;
+
+export function applyPreventivOverrides(
+  base: PreventivStrings,
+  overrides?: PreventivReserveOverrides | null,
+): PreventivStrings {
+  if (!overrides) return base;
+  return { ...base, ...overrides };
+}
+
 export const PREVENTIV_STRINGS: Record<PreventivLang, PreventivStrings> = {
   en: {
     quote: "QUOTE",

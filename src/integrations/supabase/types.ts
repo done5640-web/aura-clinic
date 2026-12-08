@@ -129,6 +129,32 @@ export type Database = {
         }
         Relationships: []
       }
+      company_preventiv_texts: {
+        Row: {
+          company_id: string
+          overrides: Json
+          updated_at: string
+        }
+        Insert: {
+          company_id: string
+          overrides?: Json
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          overrides?: Json
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "company_preventiv_texts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       company_webhook_tokens: {
         Row: {
           company_id: string

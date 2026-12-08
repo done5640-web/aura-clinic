@@ -21,7 +21,7 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ChecklistItem, generatePreventivPdf, QuoteItem } from "@/lib/generatePreventivPdf";
-import { PreventivLang, PREVENTIV_STRINGS } from "@/lib/preventivTranslations";
+import { PreventivLang, PreventivReserveOverrides, PREVENTIV_STRINGS } from "@/lib/preventivTranslations";
 import { fmtDate } from "@/lib/dateFormat";
 
 const LANGUAGE_OPTIONS: { value: PreventivLang; label: string; flag: string }[] = [
@@ -83,6 +83,7 @@ export default function PreventivEditor() {
   const [loading, setLoading] = useState(true);
   const [lead, setLead] = useState<any>(null);
   const [company, setCompany] = useState<any>(null);
+  const [reserveOverrides, setReserveOverrides] = useState<Partial<Record<PreventivLang, PreventivReserveOverrides>>>({});
   const [title, setTitle] = useState("Preventiv");
   const [notes, setNotes] = useState("");
   const [currency, setCurrency] = useState("EUR");
@@ -109,6 +110,11 @@ export default function PreventivEditor() {
       if (cancelled) return;
       setLead(l);
       setCompany(c);
+
+      if (l.company_id) {
+        const { data: rt } = await supabase.from("company_preventiv_texts").select("overrides").eq("company_id", l.company_id).maybeSingle();
+        if (!cancelled) setReserveOverrides((rt?.overrides as any) ?? {});
+      }
 
       const { data: quotes } = await supabase.from("quotes").select("*").eq("lead_id", leadId).order("created_at", { ascending: false });
       if (cancelled) return;
@@ -251,6 +257,7 @@ export default function PreventivEditor() {
     websiteLine,
     servicesChecklist,
     selectedTeeth,
+    reserveOverrides,
   });
 
   const openLanguagePicker = () => {

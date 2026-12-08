@@ -10,6 +10,12 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Copy, Plus, Trash2, GripVertical, ExternalLink, Eye, EyeOff } from "lucide-react";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  PreventivLang,
+  PreventivReserveOverrides,
+  PREVENTIV_STRINGS,
+} from "@/lib/preventivTranslations";
 
 export default function Settings() {
   const { user, primaryRole, companyId, fullName, email, refresh } = useAuth();
@@ -34,6 +40,7 @@ export default function Settings() {
           <TabsTrigger value="profile">Profili</TabsTrigger>
           {showCompanyTab && <TabsTrigger value="company">Klinika</TabsTrigger>}
           {isAdmin && <TabsTrigger value="pipeline">Statuset</TabsTrigger>}
+          {isAdmin && <TabsTrigger value="preventiv">Preventiv</TabsTrigger>}
           {isAdminOrLeader && <TabsTrigger value="integrations">Integrimi</TabsTrigger>}
         </TabsList>
         <TabsContent value="profile">
@@ -48,6 +55,7 @@ export default function Settings() {
         </TabsContent>
         {showCompanyTab && companyId && <TabsContent value="company"><CompanyProfile companyId={companyId} /></TabsContent>}
         {isAdmin && companyId && <TabsContent value="pipeline"><PipelineEditor companyId={companyId} /></TabsContent>}
+        {isAdmin && companyId && <TabsContent value="preventiv"><PreventivTextsEditor companyId={companyId} /></TabsContent>}
         {isAdminOrLeader && companyId && <TabsContent value="integrations"><Integrations companyId={companyId} /></TabsContent>}
       </Tabs>
     </div>
@@ -284,5 +292,117 @@ function Integrations({ companyId }: { companyId: string }) {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+const PREVENTIV_LANGS: { value: PreventivLang; label: string }[] = [
+  { value: "en", label: "Anglisht" },
+  { value: "it", label: "Italisht" },
+  { value: "fr", label: "Frëngjisht" },
+];
+
+function PreventivTextsEditor({ companyId }: { companyId: string }) {
+  const [overrides, setOverrides] = useState<Partial<Record<PreventivLang, PreventivReserveOverrides>>>({});
+  const [loading, setLoading] = useState(true);
+
+  const load = async () => {
+    setLoading(true);
+    const { data } = await supabase.from("company_preventiv_texts").select("overrides").eq("company_id", companyId).maybeSingle();
+    setOverrides((data?.overrides as any) ?? {});
+    setLoading(false);
+  };
+  useEffect(() => { load(); }, [companyId]);
+
+  const getField = (lang: PreventivLang, field: keyof PreventivReserveOverrides) => {
+    const v = overrides[lang]?.[field] as any;
+    return v !== undefined ? v : (PREVENTIV_STRINGS[lang] as any)[field];
+  };
+
+  const setField = (lang: PreventivLang, field: keyof PreventivReserveOverrides, value: any) => {
+    setOverrides((prev) => ({ ...prev, [lang]: { ...prev[lang], [field]: value } }));
+  };
+
+  const setBullet = (lang: PreventivLang, index: number, value: string) => {
+    const bullets = [...(getField(lang, "depositBullets") as string[])];
+    bullets[index] = value;
+    setField(lang, "depositBullets", bullets);
+  };
+
+  const setPaymentMethod = (lang: PreventivLang, index: number, value: string) => {
+    const methods = [...(getField(lang, "paymentMethods") as string[])];
+    methods[index] = value;
+    setField(lang, "paymentMethods", methods);
+  };
+
+  const save = async () => {
+    const { error } = await supabase
+      .from("company_preventiv_texts")
+      .upsert({ company_id: companyId, overrides: overrides as any }, { onConflict: "company_id" });
+    if (error) toast.error(error.message); else toast.success("Ruajtur");
+  };
+
+  const resetLang = (lang: PreventivLang) => {
+    setOverrides((prev) => { const next = { ...prev }; delete next[lang]; return next; });
+  };
+
+  if (loading) return null;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Teksti i rezervimit (Preventiv)</CardTitle>
+        <CardDescription>
+          Fjalitë e kutisë "Rezervo Trajtimin Tani" që shfaqet në fund të PDF-së së Preventivit, për çdo gjuhë.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Tabs defaultValue="en">
+          <TabsList>
+            {PREVENTIV_LANGS.map((l) => (
+              <TabsTrigger key={l.value} value={l.value}>{l.label}</TabsTrigger>
+            ))}
+          </TabsList>
+          {PREVENTIV_LANGS.map((l) => (
+            <TabsContent key={l.value} value={l.value} className="space-y-3 max-w-xl">
+              <div><Label>Titulli</Label><Input value={getField(l.value, "reserveTitle")} onChange={(e) => setField(l.value, "reserveTitle", e.target.value)} /></div>
+              <div><Label>Nëntitulli</Label><Input value={getField(l.value, "reserveSubtitle")} onChange={(e) => setField(l.value, "reserveSubtitle", e.target.value)} /></div>
+              <div><Label>Hyrja e depozitës</Label><Input value={getField(l.value, "depositIntro")} onChange={(e) => setField(l.value, "depositIntro", e.target.value)} /></div>
+
+              <div className="space-y-2">
+                <Label>Pikat (bullets)</Label>
+                {(getField(l.value, "depositBullets") as string[]).slice(0, 3).map((b, i) => (
+                  <Input key={i} value={b} onChange={(e) => setBullet(l.value, i, e.target.value)} />
+                ))}
+                <div>
+                  <Input
+                    value={(getField(l.value, "depositBullets") as string[])[3] ?? ""}
+                    onChange={(e) => setBullet(l.value, 3, e.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Përdor <code>{"{amount}"}</code> ku duhet të shfaqet shuma e zbritur.
+                  </p>
+                </div>
+              </div>
+
+              <div><Label>Etiketa "Shuma e Depozitës"</Label><Input value={getField(l.value, "depositAmountLabel")} onChange={(e) => setField(l.value, "depositAmountLabel", e.target.value)} /></div>
+
+              <div className="space-y-2">
+                <Label>Metodat e pagesës</Label>
+                {(getField(l.value, "paymentMethods") as string[]).map((m, i) => (
+                  <Input key={i} value={m} onChange={(e) => setPaymentMethod(l.value, i, e.target.value)} />
+                ))}
+              </div>
+
+              <div><Label>Etiketa "Oferta me kohë të limituar"</Label><Input value={getField(l.value, "limitedTimeLabel")} onChange={(e) => setField(l.value, "limitedTimeLabel", e.target.value)} /></div>
+              <div><Label>Teksti i ofertës me kohë të limituar</Label><Textarea value={getField(l.value, "limitedTimeText")} onChange={(e) => setField(l.value, "limitedTimeText", e.target.value)} /></div>
+              <div><Label>Rreshti i konfirmimit</Label><Textarea value={getField(l.value, "reserveConfirm")} onChange={(e) => setField(l.value, "reserveConfirm", e.target.value)} /></div>
+
+              <Button variant="ghost" size="sm" onClick={() => resetLang(l.value)}>Rikthe te parazgjedhja</Button>
+            </TabsContent>
+          ))}
+        </Tabs>
+        <Button className="mt-4" onClick={save}>Ruaj</Button>
+      </CardContent>
+    </Card>
   );
 }

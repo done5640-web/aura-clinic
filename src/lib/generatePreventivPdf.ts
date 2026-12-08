@@ -1,6 +1,6 @@
 import { PDFDocument, PDFFont, PDFPage, rgb, RGB } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
-import { PreventivLang, PREVENTIV_STRINGS, PreventivStrings } from "./preventivTranslations";
+import { PreventivLang, PREVENTIV_STRINGS, PreventivStrings, PreventivReserveOverrides, applyPreventivOverrides } from "./preventivTranslations";
 import { UPPER_TEETH, LOWER_TEETH, TOOTH_PATH, TOOTH_VIEWBOX } from "./toothChart";
 
 export interface QuoteItem {
@@ -37,6 +37,8 @@ export interface PreventivData {
   websiteLine?: string | null;
   servicesChecklist?: ChecklistItem[];
   selectedTeeth?: number[];
+  // Per-clinic overrides for the "reserve your treatment / deposit" box, keyed by language.
+  reserveOverrides?: Partial<Record<PreventivLang, PreventivReserveOverrides>>;
 }
 
 /** Computes the discounted total for an item. Falls back to the raw `total` field when no discount is enabled. */
@@ -255,7 +257,8 @@ export async function generatePreventivPdf(data: PreventivData): Promise<Uint8Ar
   await w.init();
   const currency = data.currency ?? "EUR";
   const contentW = PAGE_W - MARGIN * 2;
-  const t = PREVENTIV_STRINGS[data.language ?? "en"];
+  const lang = data.language ?? "en";
+  const t = applyPreventivOverrides(PREVENTIV_STRINGS[lang], data.reserveOverrides?.[lang]);
 
   // ── Header band ──
   const HEADER_H = 165;
