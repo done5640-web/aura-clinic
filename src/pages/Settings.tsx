@@ -303,12 +303,18 @@ const PREVENTIV_LANGS: { value: PreventivLang; label: string }[] = [
 
 function PreventivTextsEditor({ companyId }: { companyId: string }) {
   const [overrides, setOverrides] = useState<Partial<Record<PreventivLang, PreventivReserveOverrides>>>({});
+  const [depositAmount, setDepositAmount] = useState("100");
+  const [depositDeduct, setDepositDeduct] = useState("50");
   const [loading, setLoading] = useState(true);
 
   const load = async () => {
     setLoading(true);
     const { data } = await supabase.from("company_preventiv_texts").select("overrides").eq("company_id", companyId).maybeSingle();
-    setOverrides((data?.overrides as any) ?? {});
+    const raw = (data?.overrides as any) ?? {};
+    const { depositAmount: da, depositDeduct: dd, ...langOverrides } = raw;
+    setOverrides(langOverrides);
+    setDepositAmount(da != null ? String(da) : "100");
+    setDepositDeduct(dd != null ? String(dd) : "50");
     setLoading(false);
   };
   useEffect(() => { load(); }, [companyId]);
@@ -335,9 +341,14 @@ function PreventivTextsEditor({ companyId }: { companyId: string }) {
   };
 
   const save = async () => {
+    const payload = {
+      ...overrides,
+      depositAmount: Number(String(depositAmount).replace(",", ".")) || 0,
+      depositDeduct: Number(String(depositDeduct).replace(",", ".")) || 0,
+    };
     const { error } = await supabase
       .from("company_preventiv_texts")
-      .upsert({ company_id: companyId, overrides: overrides as any }, { onConflict: "company_id" });
+      .upsert({ company_id: companyId, overrides: payload as any }, { onConflict: "company_id" });
     if (error) toast.error(error.message); else toast.success("Ruajtur");
   };
 
@@ -356,6 +367,16 @@ function PreventivTextsEditor({ companyId }: { companyId: string }) {
         </CardDescription>
       </CardHeader>
       <CardContent>
+        <div className="flex gap-4 mb-6 max-w-xl">
+          <div className="flex-1">
+            <Label>Shuma e depozitës (€)</Label>
+            <Input value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} />
+          </div>
+          <div className="flex-1">
+            <Label>Shuma e zbritur nga pagesa finale (€)</Label>
+            <Input value={depositDeduct} onChange={(e) => setDepositDeduct(e.target.value)} />
+          </div>
+        </div>
         <Tabs defaultValue="en">
           <TabsList>
             {PREVENTIV_LANGS.map((l) => (

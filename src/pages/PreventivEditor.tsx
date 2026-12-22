@@ -21,6 +21,7 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ChecklistItem, generatePreventivPdf, QuoteItem } from "@/lib/generatePreventivPdf";
+import { generatePreventivPdfV2 } from "@/lib/generatePreventivPdfV2";
 import { PreventivLang, PreventivReserveOverrides, PREVENTIV_STRINGS } from "@/lib/preventivTranslations";
 import { fmtDate } from "@/lib/dateFormat";
 
@@ -84,6 +85,9 @@ export default function PreventivEditor() {
   const [lead, setLead] = useState<any>(null);
   const [company, setCompany] = useState<any>(null);
   const [reserveOverrides, setReserveOverrides] = useState<Partial<Record<PreventivLang, PreventivReserveOverrides>>>({});
+  const [depositSettings, setDepositSettings] = useState<{ depositAmount?: number; depositDeduct?: number }>({});
+  const [operatorFirstName, setOperatorFirstName] = useState("");
+  const [operatorLastName, setOperatorLastName] = useState("");
   const [title, setTitle] = useState("Preventiv");
   const [notes, setNotes] = useState("");
   const [currency, setCurrency] = useState("EUR");
@@ -99,6 +103,7 @@ export default function PreventivEditor() {
   const [pastQuotes, setPastQuotes] = useState<any[]>([]);
   const [deleteQuoteId, setDeleteQuoteId] = useState<string | null>(null);
   const [langDialogOpen, setLangDialogOpen] = useState(false);
+  const [langDialogVariant, setLangDialogVariant] = useState<"live" | "test">("live");
 
   useEffect(() => {
     let cancelled = false;
@@ -113,7 +118,12 @@ export default function PreventivEditor() {
 
       if (l.company_id) {
         const { data: rt } = await supabase.from("company_preventiv_texts").select("overrides").eq("company_id", l.company_id).maybeSingle();
-        if (!cancelled) setReserveOverrides((rt?.overrides as any) ?? {});
+        if (!cancelled) {
+          const raw = (rt?.overrides as any) ?? {};
+          const { depositAmount, depositDeduct, ...langOverrides } = raw;
+          setReserveOverrides(langOverrides);
+          setDepositSettings({ depositAmount, depositDeduct });
+        }
       }
 
       const { data: quotes } = await supabase.from("quotes").select("*").eq("lead_id", leadId).order("created_at", { ascending: false });
@@ -260,8 +270,9 @@ export default function PreventivEditor() {
     reserveOverrides,
   });
 
-  const openLanguagePicker = () => {
+  const openLanguagePicker = (variant: "live" | "test" = "live") => {
     if (rows.every((r) => !r.service.trim())) { toast.error("Shto të paktën një shërbim"); return; }
+    setLangDialogVariant(variant);
     setLangDialogOpen(true);
   };
 
@@ -302,12 +313,28 @@ export default function PreventivEditor() {
     try {
       const { error } = await persistQuote();
       if (error) { toast.error(error); return; }
-      const bytes = await generatePreventivPdf(buildPdfData(language));
+      const isTest = langDialogVariant === "test";
+      const bytes = isTest
+        ? await generatePreventivPdfV2({
+            clinicName: company?.name ?? "AuraVita Clinic",
+            clinicPhone: company?.phone,
+            patientName: `${lead?.first_name ?? ""} ${lead?.last_name ?? ""}`.trim(),
+            operatorName: `${operatorFirstName} ${operatorLastName}`.trim(),
+            date: fmtDDMMYYYY(new Date()),
+            validUntil: fmtDate(validUntil),
+            items: rows.filter((r) => r.service.trim()).map(({ _key, ...rest }) => rest),
+            currency,
+            language,
+            reserveOverrides,
+            depositAmount: depositSettings.depositAmount,
+            depositDeduct: depositSettings.depositDeduct,
+          })
+        : await generatePreventivPdf(buildPdfData(language));
       const blob = new Blob([bytes], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Preventiv_${(lead?.first_name ?? "pacient")}_${(lead?.last_name ?? "")}_${language}.pdf`.replace(/\s+/g, "_");
+      a.download = `Preventiv${isTest ? "_Test" : ""}_${(lead?.first_name ?? "pacient")}_${(lead?.last_name ?? "")}_${language}.pdf`.replace(/\s+/g, "_");
       a.click();
       URL.revokeObjectURL(url);
     } catch (err: any) {
@@ -453,6 +480,17 @@ export default function PreventivEditor() {
                 />
               </PopoverContent>
             </Popover>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Emri i operatorit (Test PDF)</Label>
+            <Input className="mt-1" value={operatorFirstName} onChange={(e) => setOperatorFirstName(e.target.value)} placeholder="Emri" />
+          </div>
+          <div>
+            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Mbiemri i operatorit (Test PDF)</Label>
+            <Input className="mt-1" value={operatorLastName} onChange={(e) => setOperatorLastName(e.target.value)} placeholder="Mbiemri" />
           </div>
         </div>
 
@@ -634,8 +672,11 @@ export default function PreventivEditor() {
             <Button variant="outline" onClick={saveQuote} disabled={saving}>
               <Save className="w-4 h-4 mr-2" />{saving ? "Duke ruajtur..." : "Ruaj"}
             </Button>
-            <Button onClick={openLanguagePicker} disabled={generating} className="bg-[hsl(25,12%,26%)] hover:bg-[hsl(25,12%,18%)] text-white">
+            <Button onClick={() => openLanguagePicker("live")} disabled={generating} className="bg-[hsl(25,12%,26%)] hover:bg-[hsl(25,12%,18%)] text-white">
               <Download className="w-4 h-4 mr-2" />{generating ? "Duke krijuar..." : "Shkarko PDF"}
+            </Button>
+            <Button onClick={() => openLanguagePicker("test")} disabled={generating} variant="outline">
+              <Download className="w-4 h-4 mr-2" />{generating ? "Duke krijuar..." : "Shkarko PDF Test"}
             </Button>
           </div>
         </div>
