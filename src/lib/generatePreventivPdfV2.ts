@@ -222,6 +222,19 @@ class Writer {
     this.page.pushOperators(popGraphicsState());
   }
 
+  /** Draws the whole image within the given box, uncropped (like CSS object-fit:contain), centered. */
+  drawImageContain(image: PDFImage, x: number, topY: number, w: number, h: number, bg: RGB = WHITE) {
+    this.rect(x, topY - h, w, h, bg);
+    const scale = Math.min(w / image.width, h / image.height);
+    const iw = image.width * scale;
+    const ih = image.height * scale;
+    const ix = x + (w - iw) / 2;
+    const iy = topY - h + (h - ih) / 2;
+    this.page.pushOperators(pushGraphicsState(), rectangle(x, topY - h, w, h), clip(), endPath());
+    this.page.drawImage(image, { x: ix, y: iy, width: iw, height: ih });
+    this.page.pushOperators(popGraphicsState());
+  }
+
   drawTokenLine(tokens: Token[], x: number, size: number, color: RGB) {
     let cx = x;
     for (const tok of tokens) {
@@ -433,7 +446,7 @@ export async function generatePreventivPdfV2(data: PreventivDataV2): Promise<Uin
   drawReservePromo(w, t, currency, contentW, depositAmount, depositDeduct);
 
   w.y -= 18;
-  const splitH = 44;
+  const splitH = 56;
   w.ensureSpace(splitH + 70);
   const splitY = w.y;
   const splitGap = 12;
@@ -442,10 +455,10 @@ export async function generatePreventivPdfV2(data: PreventivDataV2): Promise<Uin
   w.rect(MARGIN + splitW + splitGap, splitY - splitH, splitW, splitH, ICE);
   const firstDue = Math.max(0, grandTotal - depositDeduct) * 0.7;
   const secondDue = Math.max(0, grandTotal - depositDeduct - firstDue);
-  w.textAt("First treatment — payment due", MARGIN + 14, splitY - 26, 10, { color: MUTED });
-  w.textAt(money(firstDue, currency), MARGIN + splitW - 14 - w.widthOfText(money(firstDue, currency), 13, true), splitY - 26, 13, { bold: true, color: TEAL_DARK });
-  w.textAt("Second treatment — payment due", MARGIN + splitW + splitGap + 14, splitY - 26, 10, { color: MUTED });
-  w.textAt(money(secondDue, currency), MARGIN + splitW + splitGap + splitW - 14 - w.widthOfText(money(secondDue, currency), 13, true), splitY - 26, 13, { bold: true, color: NAVY });
+  w.textAt("First treatment — payment due", MARGIN + 14, splitY - 20, 9.5, { color: MUTED });
+  w.textAt(money(firstDue, currency), MARGIN + 14, splitY - 38, 14, { bold: true, color: TEAL_DARK });
+  w.textAt("Second treatment — payment due", MARGIN + splitW + splitGap + 14, splitY - 20, 9.5, { color: MUTED });
+  w.textAt(money(secondDue, currency), MARGIN + splitW + splitGap + 14, splitY - 38, 14, { bold: true, color: NAVY });
   w.y = splitY - splitH - 24;
 
   w.lineH(MARGIN, PAGE_W - MARGIN, 60, LINE, 0.75);
@@ -463,41 +476,41 @@ export async function generatePreventivPdfV2(data: PreventivDataV2): Promise<Uin
   w.textAt("Professionals and specialists by your side.", MARGIN, PAGE_H - 98, 11, { color: rgb(0.8, 0.86, 0.93) });
 
   const photoTop3 = PAGE_H - headH3;
-  const photoH3 = 230;
+  const photoH3 = 190;
   if (teamPhoto) w.drawImageCover(teamPhoto, 0, photoTop3, PAGE_W, photoH3);
-  w.y = photoTop3 - photoH3 - 30;
+  w.y = photoTop3 - photoH3 - 24;
 
   w.lineH(MARGIN, MARGIN + 24, w.y, TEAL, 2);
-  w.y -= 16;
+  w.y -= 15;
   w.text("OUR DOCTORS", MARGIN, 10, { bold: true, color: TEAL_DARK });
-  w.y -= 22;
-  w.text("The professionals who take care of you", MARGIN, 18, { bold: true, color: NAVY });
-  w.y -= 22;
-  const introLines = wrapPlain("Experienced, internationally trained dentists focused on safe and natural-looking results.", w.fonts, 10.5, contentW);
-  for (const line of introLines) { w.text(line, MARGIN, 10.5, { color: MUTED }); w.y -= 15; }
-  w.y -= 12;
+  w.y -= 20;
+  w.text("The professionals who take care of you", MARGIN, 17, { bold: true, color: NAVY });
+  w.y -= 20;
+  const introLines = wrapPlain("Experienced, internationally trained dentists focused on safe and natural-looking results.", w.fonts, 10, contentW);
+  for (const line of introLines) { w.text(line, MARGIN, 10, { color: MUTED }); w.y -= 14; }
+  w.y -= 10;
 
   const DOCTORS = [
     { name: "Ajla Basha", role: "Dentist", photo: doctorImg1 },
     { name: "Ibrisa Basha", role: "Dentist", photo: doctorImg2 },
   ];
   const docGap = 20;
-  const docCardW = (contentW - docGap) / 2;
-  const docCardH = 60;
-  const docPhotoH = 150;
+  const docColW = (contentW - docGap) / 2;
+  const docPhotoH = 170;
+  const docPhotoW = docPhotoH * 0.78;
   const docCardTop = w.y;
   for (let i = 0; i < DOCTORS.length; i++) {
-    const dx = MARGIN + i * (docCardW + docGap);
-    w.rect(dx, docCardTop - docCardH - docPhotoH, docCardW, docCardH + docPhotoH, WHITE, { color: LINE, width: 1 });
-    if (DOCTORS[i].photo) w.drawImageCover(DOCTORS[i].photo!, dx + 1, docCardTop - 1, docCardW - 2, docPhotoH);
-    w.textAt(DOCTORS[i].name, dx + docCardW / 2 - w.widthOfText(DOCTORS[i].name, 13, true) / 2, docCardTop - docPhotoH - 24, 13, { bold: true, color: NAVY });
-    w.textAt(DOCTORS[i].role, dx + docCardW / 2 - w.widthOfText(DOCTORS[i].role, 10, false) / 2, docCardTop - docPhotoH - 40, 10, { color: TEAL_DARK });
+    const colX = MARGIN + i * (docColW + docGap);
+    const dx = colX + (docColW - docPhotoW) / 2;
+    w.rect(dx, docCardTop - docPhotoH, docPhotoW, docPhotoH, WHITE, { color: LINE, width: 1 });
+    if (DOCTORS[i].photo) w.drawImageCover(DOCTORS[i].photo!, dx + 1, docCardTop - 1, docPhotoW - 2, docPhotoH - 2);
+    w.textAt(DOCTORS[i].name, colX + docColW / 2 - w.widthOfText(DOCTORS[i].name, 13, true) / 2, docCardTop - docPhotoH - 18, 13, { bold: true, color: NAVY });
+    w.textAt(DOCTORS[i].role, colX + docColW / 2 - w.widthOfText(DOCTORS[i].role, 10, false) / 2, docCardTop - docPhotoH - 34, 10, { color: TEAL_DARK });
   }
-  w.y = docCardTop - docCardH - docPhotoH - 30;
+  w.y = docCardTop - docPhotoH - 44;
 
   w.lineH(MARGIN, PAGE_W - MARGIN, w.y, LINE, 0.75);
-  w.y -= 24;
-  w.ensureSpace(170);
+  w.y -= 20;
 
   const GUARANTEE_ITEMS = [
     { title: "Guarantee", body: "Every treatment carries a 5-year guarantee, covering a replacement procedure in full, at the clinic's expense." },
@@ -585,10 +598,10 @@ export async function generatePreventivPdfV2(data: PreventivDataV2): Promise<Uin
   w.y -= 20;
 
   const baTop = w.y;
-  const baH = 230;
+  const baH = 190;
   const baHalfW = (contentW - 2) / 2;
   if (beforeImg) {
-    w.drawImageCover(beforeImg, MARGIN, baTop, baHalfW, baH);
+    w.drawImageContain(beforeImg, MARGIN, baTop, baHalfW, baH, ICE);
     const beforeTag = "BEFORE";
     w.rect(MARGIN + 8, baTop - baH + 8, w.widthOfText(beforeTag, 9, true) + 16, 20, NAVY);
     w.textAt(beforeTag, MARGIN + 16, baTop - baH + 14, 9, { bold: true, color: WHITE });
@@ -596,7 +609,7 @@ export async function generatePreventivPdfV2(data: PreventivDataV2): Promise<Uin
     w.rect(MARGIN, baTop - baH, baHalfW, baH, ICE);
   }
   if (afterImg) {
-    w.drawImageCover(afterImg, MARGIN + baHalfW + 2, baTop, baHalfW, baH);
+    w.drawImageContain(afterImg, MARGIN + baHalfW + 2, baTop, baHalfW, baH, ICE);
     const afterTag = "AFTER";
     const afterTagW = w.widthOfText(afterTag, 9, true) + 16;
     w.rect(MARGIN + contentW - afterTagW - 8, baTop - baH + 8, afterTagW, 20, TEAL_DARK);
@@ -604,7 +617,7 @@ export async function generatePreventivPdfV2(data: PreventivDataV2): Promise<Uin
   } else {
     w.rect(MARGIN + baHalfW + 2, baTop - baH, baHalfW, baH, ICE);
   }
-  w.y = baTop - baH - 24;
+  w.y = Math.max(baTop - baH - 24, 100);
 
   w.lineH(MARGIN, PAGE_W - MARGIN, w.y, LINE, 0.75);
   w.y -= 20;
